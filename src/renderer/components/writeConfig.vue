@@ -5,18 +5,26 @@
     width="80%"
     top="5vh"
   >
-    <el-card v-for="(item, index) in deviceWrite" :key="index">
-      <div
-        style="margin-bottom: 15px"
-        v-if="
-          deviceTypes[selectedDeviceType].name == 'Solar-CMP10A/POE-804G-Solar'
-        "
+    <div
+      style="margin-bottom: 15px"
+      v-if="
+        deviceTypes[selectedDeviceType].name == 'Solar-CMP10A/POE-804G-Solar'
+      "
+    >
+      <el-button @click="writeConfig(deviceWrite[1], 1)"
+        >12V LiFePO (4S)</el-button
       >
-        <el-button @click="writeConfig(item, 1)">12V LiFePO (4S)</el-button>
-        <el-button @click="writeConfig(item, 2)">24V LiFePO (8S)</el-button>
-        <el-button @click="writeConfig(item, 3)">12V NMC (3S)</el-button>
-        <el-button @click="writeConfig(item, 4)">24V NMC (7S)</el-button>
-      </div>
+      <el-button @click="writeConfig(deviceWrite[1], 2)"
+        >24V LiFePO (8S)</el-button
+      >
+      <el-button @click="writeConfig(deviceWrite[1], 3)"
+        >12V NMC (3S)</el-button
+      >
+      <el-button @click="writeConfig(deviceWrite[1], 4)"
+        >24V NMC (7S)</el-button
+      >
+    </div>
+    <el-card v-for="(item, index) in deviceWrite" :key="index">
       <el-row :gutter="20">
         <el-col
           :span="12"

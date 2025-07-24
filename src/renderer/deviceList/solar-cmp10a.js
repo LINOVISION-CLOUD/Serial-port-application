@@ -91,6 +91,18 @@ export default {
   defaultOperates: [
     [
       {
+        name: "Load Switch",
+        check: "03",
+        value: null,
+        show: true,
+        interval: [
+          { label: "Close", value: 0 },
+          { label: "Open", value: 1 },
+        ],
+      },
+    ],
+    [
+      {
         name: "Load Control Mode",
         check: "15",
         value: null,
@@ -6410,8 +6422,18 @@ export default {
   configFunction(operates) {
     const operateMap = operates;
     let command;
-    if (!operateMap.some((item) => item.value == undefined)) {
-      var comm = "200227";
+    if (
+      operateMap.find((item) => item.check == "03") &&
+      !operateMap.some((item) => item.value == undefined)
+    ) {
+      let comm =
+        "20050401" +
+        setHex(operateMap.find((item) => item.check == "03").value) +
+        "6464";
+      command = comm + customChecksum(comm);
+      console.log(command);
+    } else if (!operateMap.some((item) => item.value == undefined)) {
+      let comm = "200227";
       // 使用对象来存储这些变量
       var variableStore = {
         o_11: null,
