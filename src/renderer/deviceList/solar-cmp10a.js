@@ -6431,7 +6431,6 @@ export default {
         setHex(operateMap.find((item) => item.check == "03").value) +
         "6464";
       command = comm + customChecksum(comm);
-      console.log(command);
     } else if (!operateMap.some((item) => item.value == undefined)) {
       let comm = "200227";
       // 使用对象来存储这些变量
