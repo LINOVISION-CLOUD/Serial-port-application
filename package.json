@@ -1,6 +1,6 @@
 {
   "name": "linovision-tool-box",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "type": "module",
   "description": "An offline desktop app for serial communication",
   "main": "out/main/index.js",
