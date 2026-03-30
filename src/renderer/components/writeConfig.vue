@@ -237,7 +237,7 @@ const writeConfig = async (detail, flag) => {
       ElMessage.error("Configuration write failed");
     }
   } catch (error) {
-    // 处理超时或其他错误
+    // Handle timeout or other errors
     writeLoading.value = false;
     ElMessage.error(error.message);
   }

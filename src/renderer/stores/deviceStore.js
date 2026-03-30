@@ -1,5 +1,4 @@
 import { defineStore } from "pinia";
-import { Buffer } from "buffer";
 import { deviceList } from "../deviceList/index.js";
 
 export const useDeviceStore = defineStore("device", {
@@ -23,13 +22,19 @@ export const useDeviceStore = defineStore("device", {
     currentResolveFn: null,
     slaveAddressStatus: false,
     configStatus: false,
-    // 冲突控制状态
-    isSendingManual: false, // 手动操作锁（配置/从机地址）
-    commandQueue: [], // 手动指令队列
-    manualCommandTimeout: 1000, // 手动指令超时时间（5秒）
+    // Conflict control state
+    isSendingManual: false, // Manual operation lock (config/slave address)
+    commandQueue: [], // Manual command queue
+    manualCommandTimeout: 1000, // Manual command timeout (ms)
+    // Historical data related state
+    historyData: [], // Loaded historical data
+    selectedTimeRange: [], // User selected time range [start, end]
+    isHistoryMode: false, // Whether in historical data mode
+    historyDataBuffer: [], // Real-time data buffer (for batch save)
+    historySaveTimer: null, // Batch save timer
   }),
   actions: {
-    // 设备类型选择（保持不变）
+    // Device type selection
     setSelectedDeviceType(index) {
       this.selectedDeviceType = index;
       const device = this.deviceTypes[index];
@@ -54,17 +59,22 @@ export const useDeviceStore = defineStore("device", {
           parity: this.parity,
         });
         window.electronAPI.onData(this.portPath, (data) =>
-          this.handleReceivedData(data)
+          this.handleReceivedData(data),
         );
       } catch (error) {
-        console.error("打开串口失败:", error);
+        console.error("Failed to open serial port:", error);
         throw error;
       }
     },
     stopOperation() {
-      this.resetInterval(); // 清除发送间隔
-      this.closeSerialPort(); // 关闭串口
+      this.resetInterval(); // Clear send interval
+      this.closeSerialPort(); // Close serial port
       this.resolveFn = null;
+      // Clear historical data save timer
+      if (this.historySaveTimer) {
+        clearTimeout(this.historySaveTimer);
+        this.historySaveTimer = null;
+      }
     },
     async closeSerialPort() {
       if (!this.portPath) return;
@@ -76,7 +86,7 @@ export const useDeviceStore = defineStore("device", {
         console.error("fail:", error);
       }
     },
-    // 发送手动指令的通用处理（带原有resolveFn支持）
+    // Send manual command general handler
     async sendManualCommand(executeFn) {
       console.log(executeFn, "executeFn");
       return new Promise((resolve, reject) => {
@@ -87,7 +97,7 @@ export const useDeviceStore = defineStore("device", {
       });
     },
 
-    // 执行队列中的手动指令（恢复原有resolveFn逻辑）
+    // Execute manual command from queue
     async executeNextManualCommand() {
       const currentCmd = this.commandQueue[0];
       if (!currentCmd || this.isSendingManual) return;
@@ -95,32 +105,32 @@ export const useDeviceStore = defineStore("device", {
       const device = this.deviceTypes[this.selectedDeviceType];
       try {
         this.isSendingManual = true;
-        this.resetInterval(); // 暂停自动读取
+        this.resetInterval(); // Pause auto reading
 
-        // 获取指令配置（包含resolveFn）
+        // Get command config (includes resolveFn)
         const { cmd, resolveFn, timeout } = executeFn();
         this.currentResolveFn = resolveFn;
 
         await window.electronAPI.sendData(
           this.portPath,
-          Buffer.from(cmd, "hex")
+          window.electronAPI.hexToBuffer(cmd),
         );
 
-        // 设置超时（使用设备定义的超时或默认值）
+        // Set timeout (use device-defined timeout or default)
         const timer = setTimeout(() => {
           this.currentResolveFn = null;
           this.isSendingManual = false;
           this.commandQueue.shift();
           reject(
             new Error(
-              `Operation timed out (${timeout || this.manualCommandTimeout}ms)`
-            )
+              `Operation timed out (${timeout || this.manualCommandTimeout}ms)`,
+            ),
           );
-          this.executeNextManualCommand(); // 处理下一个队列指令
-          this.resumeAutoReading(); // 恢复自动读取
+          this.executeNextManualCommand(); // Process next queued command
+          this.resumeAutoReading(); // Resume auto reading
         }, timeout || this.manualCommandTimeout);
 
-        // 等待数据处理（由handleReceivedData触发）
+        // Wait for data processing (triggered by handleReceivedData)
         const onDataHandler = (data) => {
           clearTimeout(timer);
           const result = this.currentResolveFn(this.binaryToHex(data));
@@ -128,8 +138,8 @@ export const useDeviceStore = defineStore("device", {
           this.isSendingManual = false;
           this.commandQueue.shift();
           resolve(result);
-          this.executeNextManualCommand(); // 处理下一个队列指令
-          this.resumeAutoReading(); // 恢复自动读取
+          this.executeNextManualCommand(); // Process next queued command
+          this.resumeAutoReading(); // Resume auto reading
         };
 
         window.electronAPI.onData(this.portPath, onDataHandler);
@@ -137,20 +147,20 @@ export const useDeviceStore = defineStore("device", {
         this.isSendingManual = false;
         this.commandQueue.shift();
         reject(error);
-        this.resumeAutoReading(); // 恢复自动读取
+        this.resumeAutoReading(); // Resume auto reading
       }
     },
 
-    // 发送从机地址指令（保持原有函数调用方式）
+    // Send slave address command (keep original function call style)
     async sendSlaveAddressCommand(newAddr) {
       if (!this.portPath) return;
       const device = this.deviceTypes[this.selectedDeviceType];
       return this.sendManualCommand(() =>
-        device.slaveAddressFunction(this.slaveAddress, newAddr)
+        device.slaveAddressFunction(this.slaveAddress, newAddr),
       );
     },
 
-    // 发送配置指令（保持原有函数调用方式）
+    // Send config command
     async sendConfigCommand(detail) {
       console.log(detail);
       if (!this.portPath) return;
@@ -158,7 +168,7 @@ export const useDeviceStore = defineStore("device", {
       return this.sendManualCommand(() => device.configFunction(detail));
     },
 
-    // 自动读取（保持原有loop逻辑）
+    // Auto read
     async sendReadCommand() {
       this.loopSend();
       if (!this.sendInterval) {
@@ -167,15 +177,15 @@ export const useDeviceStore = defineStore("device", {
       }
     },
 
-    // 恢复自动读取功能
+    // Resume auto reading
     resumeAutoReading() {
-      // 检查是否还有手动指令在执行
+      // Check if there are manual commands executing
       if (!this.isSendingManual && this.commandQueue.length === 0) {
-        // 只有在没有手动指令执行时才恢复自动读取
-        // 直接调用loopSend()而不是sendReadCommand()，避免重复创建定时器
+        // Only resume auto reading when no manual commands are executing
+        // Call loopSend() directly instead of sendReadCommand() to avoid creating duplicate timers
         if (!this.sendInterval && this.portPath) {
           window.electronAPI.onData(this.portPath, (data) =>
-            this.handleReceivedData(data)
+            this.handleReceivedData(data),
           );
           this.loopSend();
           this.sendInterval = setInterval(() => this.loopSend(), 10000);
@@ -183,7 +193,7 @@ export const useDeviceStore = defineStore("device", {
       }
     },
 
-    // 自动读取循环（恢复原有resolveFn处理）
+    // Auto read loop
     async loopSend() {
       if (this.isSendingManual || !this.portPath) return;
       const device = this.deviceTypes[this.selectedDeviceType];
@@ -191,11 +201,11 @@ export const useDeviceStore = defineStore("device", {
       const commands = Array.isArray(cmd) ? cmd : cmd.split(",");
       for (const singleCmd of commands) {
         if (this.isSendingManual) break;
-        this.currentResolveFn = resolveFn; // 设置自动读取的解析函数
+        this.currentResolveFn = resolveFn; // Set auto read resolve function
         try {
           await window.electronAPI.sendData(
             this.portPath,
-            Buffer.from(singleCmd, "hex")
+            window.electronAPI.hexToBuffer(singleCmd),
           );
           await new Promise((resolve) => setTimeout(resolve, 500));
         } catch (error) {
@@ -205,23 +215,44 @@ export const useDeviceStore = defineStore("device", {
       }
     },
 
-    // 数据接收处理（完整保留原有逻辑）
+    // Data reception handling + historical data save
     handleReceivedData(data) {
-      console.log("收到的数据:", this.binaryToHex(data));
+      console.log("Received data:", this.binaryToHex(data));
 
-      if (!this.currentResolveFn) return; // 无解析函数时直接忽略
+      if (!this.currentResolveFn) return; // Ignore if no resolve function
 
       const result = this.currentResolveFn(this.binaryToHex(data));
       if (result?.type === "read") {
-        // 处理自动读取结果
+        // Handle auto read result
         if (result.data.checks) {
           this.checks = this.checks.map((check) => {
             const matched = result.data.checks.find(
-              (c) => c.check === check.check
+              (c) => c.check === check.check,
             );
             return matched ? { ...check, value: matched.value } : check;
           });
           this.receivedData.push(...result.data.checks);
+
+          // Save to historical data buffer (only save when not in history mode)
+          if (!this.isHistoryMode) {
+            this.historyDataBuffer.push({
+              timestamp: Date.now(),
+              checks: result.data.checks.map((c) => ({
+                check: c.check,
+                value: c.value,
+                time: c.time,
+              })),
+            });
+
+            // Batch save: save every 10 records or 30 seconds
+            if (this.historyDataBuffer.length >= 10) {
+              this.flushHistoryData();
+            } else if (!this.historySaveTimer) {
+              this.historySaveTimer = setTimeout(() => {
+                this.flushHistoryData();
+              }, 30000);
+            }
+          }
         }
         if (result.data.operates) {
           this.operates = this.operates.map((operates) => {
@@ -235,48 +266,203 @@ export const useDeviceStore = defineStore("device", {
           });
         }
       } else if (result?.type === "slave") {
-        // 处理从机地址修改响应
+        // Handle slave address modification response
         this.slaveAddressStatus = result.data;
       } else if (result?.type === "config") {
-        // 处理配置修改响应
+        // Handle config modification response
         this.configStatus = result.data;
       }
 
-      this.currentResolveFn = null; // 重置解析函数
+      this.currentResolveFn = null; // Reset resolve function
     },
+
+    // Batch save historical data to file
+    flushHistoryData() {
+      if (this.historyDataBuffer.length === 0) return;
+
+      if (
+        this.selectedDeviceType === undefined ||
+        this.selectedDeviceType === null
+      ) {
+        console.error("Failed to save history data: No device type selected");
+        this.historyDataBuffer = [];
+        return;
+      }
+
+      const device = this.deviceTypes[this.selectedDeviceType];
+      const deviceTypeName = device.name;
+
+      console.log(
+        "Batch saving history data:",
+        deviceTypeName,
+        "Records:",
+        this.historyDataBuffer.length,
+      );
+
+      // Batch save data
+      this.historyDataBuffer.forEach((item) => {
+        window.electronAPI.saveHistoryData(deviceTypeName, item);
+      });
+
+      this.historyDataBuffer = [];
+      if (this.historySaveTimer) {
+        clearTimeout(this.historySaveTimer);
+        this.historySaveTimer = null;
+      }
+    },
+
     resetInterval() {
       if (this.sendInterval) {
         clearInterval(this.sendInterval);
         this.sendInterval = null;
       }
+      // Clear historical data save timer
+      if (this.historySaveTimer) {
+        clearTimeout(this.historySaveTimer);
+        this.historySaveTimer = null;
+      }
     },
+
+    // Load historical data
+    async loadHistoryData(startTime, endTime) {
+      const device = this.deviceTypes[this.selectedDeviceType];
+      const deviceTypeName = device.name;
+
+      try {
+        const data = await window.electronAPI.getHistoryData(
+          deviceTypeName,
+          startTime,
+          endTime,
+        );
+
+        this.historyData = data;
+        this.selectedTimeRange = [startTime, endTime];
+        this.isHistoryMode = true;
+
+        // Update chart data
+        this.updateChecksFromHistory(data);
+
+        return { success: true, data };
+      } catch (error) {
+        console.error("Failed to load history data:", error);
+        return { success: false, error: error.message };
+      }
+    },
+
+    // Update checks from historical data
+    updateChecksFromHistory(historyData) {
+      if (!historyData || historyData.length === 0) return;
+
+      // Get the latest data entry
+      const latestData = historyData[historyData.length - 1];
+      if (latestData.checks) {
+        this.checks = this.checks.map((check) => {
+          const matched = latestData.checks.find(
+            (c) => c.check === check.check,
+          );
+          return matched ? { ...check, value: matched.value } : check;
+        });
+
+        // Clear and add historical data to receivedData
+        this.receivedData = [...latestData.checks];
+      }
+    },
+
+    // Switch back to realtime mode
+    switchToRealtimeMode() {
+      this.isHistoryMode = false;
+      this.historyData = [];
+      this.selectedTimeRange = [];
+      this.receivedData = [];
+    },
+
+    // Export historical data to Excel
+    async exportHistoryData(checks, filePath) {
+      try {
+        const device = this.deviceTypes[this.selectedDeviceType];
+        const deviceTypeName = device.name;
+
+        // Get historical data (use loaded time range)
+        const [startTime, endTime] = this.selectedTimeRange;
+        const historyData = await window.electronAPI.getHistoryData(
+          deviceTypeName,
+          startTime,
+          endTime,
+        );
+
+        if (historyData.length === 0) {
+          return { success: false, error: "No data to export" };
+        }
+
+        // Export Excel
+        await window.electronAPI.exportToExcel(historyData, checks, filePath);
+
+        return { success: true };
+      } catch (error) {
+        console.error("Failed to export Excel:", error);
+        return { success: false, error: error.message };
+      }
+    },
+
+    // Export using chart data (for exporting currently displayed history + realtime data)
+    async exportHistoryDataWithChartData(checks, filePath, startTime, endTime) {
+      try {
+        const device = this.deviceTypes[this.selectedDeviceType];
+        const deviceTypeName = device.name;
+
+        console.log("Starting export:", deviceTypeName, startTime, endTime);
+
+        // Only transfer serializable data
+        const serializableChecks = checks.map((c) => ({
+          check: c.check,
+          name: c.name,
+        }));
+
+        // Export CSV (main process will read history data automatically)
+        const result = await window.electronAPI.exportToExcel(
+          deviceTypeName,
+          serializableChecks,
+          filePath,
+          startTime,
+          endTime,
+        );
+
+        console.log("Export result:", result);
+
+        return { success: true };
+      } catch (error) {
+        console.error("Failed to export:", error);
+        return { success: false, error: error.message };
+      }
+    },
+
     async discoverDevices() {
       this.isDiscovering = true;
       this.discoveredSlaveAddress = null;
-      this.discoveryIndex = 1; // 重置查找索引
+      this.discoveryIndex = 1; // Reset discovery index
       const device = this.deviceTypes[this.selectedDeviceType];
 
       try {
-        // 打开串口
+        // Open serial port
         await this.openSerialPort();
 
         for (let i = this.discoveryIndex; i <= 255; i++) {
           this.slaveAddress = i;
-          console.log(`尝试从机地址: ${i}`);
+          console.log(`Trying slave address: ${i}`);
 
           const { cmd, resolveFn, timeout } = device.readFunction(
-            this.slaveAddress
+            this.slaveAddress,
           );
           const command = Array.isArray(cmd) ? cmd : cmd.split(",");
 
-          // 发送命令并设置超时（依赖preload的sendData超时）
+          // Send command with timeout (relies on preload sendData timeout)
           await window.electronAPI.sendData(
             this.portPath,
-            Buffer.from(command[0], "hex")
+            window.electronAPI.hexToBuffer(command[0]),
           );
-          // 等待响应（最多2秒，由preload的sendData控制）
-          // 若超时，sendData会抛出错误，进入catch
-          // 模拟短暂等待响应（实际由onData触发discoveredSlaveAddress）
+          // Wait for response (max 2 seconds, controlled by preload sendData)
+          // If timeout, sendData throws error and enters catch
+          // Simulate short wait for response (actually triggered by onData discoveredSlaveAddress)
           await new Promise((resolve) => setTimeout(resolve, 200));
           if (this.discoveredSlaveAddress) {
             return { success: true };
@@ -284,22 +470,22 @@ export const useDeviceStore = defineStore("device", {
         }
         return { success: false, error: "No valid slave address found" };
       } catch (error) {
-        // 捕获超时或其他错误
+        // Capture timeout or other errors
         this.isDiscovering = false;
         console.error("Timeout or error in finding slave address:", error);
-        // 停止操作并关闭串口
+        // Stop operation and close serial port
         await this.closeSerialPort();
-        throw new Error(error.message); // 传递给前端
+        throw new Error(error.message); // Pass to frontend
       } finally {
         this.isDiscovering = false;
       }
     },
     binaryToHex(binaryData) {
-      return Buffer.from(binaryData).toString("hex").toUpperCase();
+      return window.electronAPI.binaryToHex(binaryData);
     },
     resetDiscovery() {
       this.discoveredSlaveAddress = null;
-      this.discoveryIndex = 1; // 重置查找索引
+      this.discoveryIndex = 1; // Reset discovery index
       this.stopOperation();
     },
   },

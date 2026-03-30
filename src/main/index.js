@@ -1,18 +1,23 @@
-import { app, BrowserWindow, protocol, dialog } from "electron";
+import { app, BrowserWindow, protocol, dialog, ipcMain } from "electron";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import fs from "fs";
 import { constants } from "fs";
 import { autoUpdater } from "electron-updater";
+import {
+  saveHistoryData,
+  getHistoryData,
+  exportToExcel,
+} from "./historyStorage.js";
 
-// 自定义协议处理函数
+// Custom protocol handler function
 function registerLocalResourceProtocol() {
   protocol.handle("local-resource", async (request) => {
     const url = request.url.replace(/^local-resource:\/\//, "");
     const filePath = fileURLToPath("file://" + decodeURIComponent(url));
     try {
       console.log("Trying to access file:", filePath);
-      // 检查文件是否存在
+      // Check if file exists
       await fs.promises.access(filePath, constants.R_OK);
       return new Response(fs.createReadStream(filePath));
     } catch (error) {
@@ -30,17 +35,15 @@ function createWindow() {
     width: 1400,
     height: 800,
     webPreferences: {
-      preload: preloadPath, // 预加载脚本相对路径
+      preload: preloadPath,
       nodeIntegration: true,
       contextIsolation: true,
       webSecurity: false,
     },
-    // autoHideMenuBar: true, // 自动隐藏菜单栏
-    // menu: null, // 移除菜单栏
   });
 
   if (app.isPackaged) {
-    win.loadFile(join("out", "renderer", "index.html")); // 正确相对路径
+    win.loadFile(join("out", "renderer", "index.html"));
   } else {
     win.loadURL("http://localhost:5176");
   }
@@ -50,10 +53,27 @@ app.whenReady().then(() => {
   registerLocalResourceProtocol();
   createWindow();
 
-  // 检查更新
+  // Check for updates
   if (app.isPackaged) {
     autoUpdater.checkForUpdatesAndNotify();
   }
+
+  // ========== Historical Data IPC Handlers ==========
+  ipcMain.handle('save-history-data', async (event, deviceType, data) => {
+    saveHistoryData(deviceType, data);
+  });
+
+  ipcMain.handle('get-history-data', async (event, deviceType, startTime, endTime) => {
+    return getHistoryData(deviceType, startTime, endTime);
+  });
+
+  ipcMain.handle('export-to-excel', async (event, deviceType, checks, filePath, startTime, endTime) => {
+    return exportToExcel(deviceType, checks, filePath, startTime, endTime);
+  });
+
+  ipcMain.handle('show-save-dialog', async (event, options) => {
+    return dialog.showSaveDialog(options);
+  });
 
   app.on("activate", function () {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -64,7 +84,7 @@ app.on("window-all-closed", function () {
   if (process.platform !== "darwin") app.quit();
 });
 
-// 监听更新下载完成事件
+// Listen for update download complete event
 autoUpdater.on("update-downloaded", (info) => {
   const dialogOpts = {
     type: "info",
@@ -79,17 +99,17 @@ autoUpdater.on("update-downloaded", (info) => {
   });
 });
 
-// 监听更新错误事件
+// Listen for update error event
 autoUpdater.on("error", (message) => {
   console.error("Update error:", message);
 });
 
-// 监听更新可用事件
+// Listen for update available event
 autoUpdater.on("update-available", () => {
   console.log("Update Available");
 });
 
-// 监听更新不可用事件
+// Listen for update not available event
 autoUpdater.on("update-not-available", () => {
   console.log("No updates available");
 });

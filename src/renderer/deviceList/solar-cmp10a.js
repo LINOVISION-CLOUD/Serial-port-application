@@ -1,4 +1,4 @@
-// 获取电流设置值
+// Get current setting value
 function getDL(value) {
   value = ((parseInt(value) - 150) / 50).toString(16);
   while (value.length < 2) {
@@ -12,7 +12,7 @@ function customChecksum(hexString) {
     const byte = parseInt(hexString.substr(i, 2), 16);
     sum += byte;
   }
-  // 取累加和的最后一个字节
+  // Get the last byte of the sum
   const checksum = sum & 0xff;
   return checksum.toString(16).padStart(2, "0");
 }
@@ -6320,50 +6320,50 @@ export default {
       resolveFn: function (result) {
         const allOperates = {};
         if (result.substr(0, 2) == "40" && result.substr(2, 2) == "01") {
-          allOperates["11"] = parseInt(result.substr(6, 2), 16); // 产品型号
-          allOperates["12"] = parseInt(result.substr(8, 2), 16); // 最大输出功率
-          allOperates["time"] = parseInt(result.substr(10, 2), 16); // 工作时间
-          allOperates["num"] = parseInt(result.substr(12, 2), 16); // 过放次数
-          allOperates["timeA"] = parseInt(result.substr(14, 2), 16); // 第一时段时间
-          allOperates["IA"] = parseInt(result.substr(16, 2), 16) * 50 + 150; // 第一时段电流
+          allOperates["11"] = parseInt(result.substr(6, 2), 16); // Product model
+          allOperates["12"] = parseInt(result.substr(8, 2), 16); // Max output power
+          allOperates["time"] = parseInt(result.substr(10, 2), 16); // Working time
+          allOperates["num"] = parseInt(result.substr(12, 2), 16); // Discharge count
+          allOperates["timeA"] = parseInt(result.substr(14, 2), 16); // Time period A
+          allOperates["IA"] = parseInt(result.substr(16, 2), 16) * 50 + 150; // Current period A
           // allOperates['IA'] = (150 + allOperates['IA'] * 50) + 'mA'
-          allOperates["timeB"] = parseInt(result.substr(18, 2), 16); // 第二时段时间
-          allOperates["IB"] = parseInt(result.substr(20, 2), 16) * 50 + 150; // 第二时段电流
+          allOperates["timeB"] = parseInt(result.substr(18, 2), 16); // Time period B
+          allOperates["IB"] = parseInt(result.substr(20, 2), 16) * 50 + 150; // Current period B
           // allOperates['IB'] = (150 + allOperates['IB'] * 50) + 'mA'
-          allOperates["timeC"] = parseInt(result.substr(22, 2), 16); // 第三时段时间
-          allOperates["IC"] = parseInt(result.substr(24, 2), 16) * 50 + 150; // 第三时段电流
+          allOperates["timeC"] = parseInt(result.substr(22, 2), 16); // Time period C
+          allOperates["IC"] = parseInt(result.substr(24, 2), 16) * 50 + 150; // Current period C
           // allOperates['IC'] = (150 + allOperates['IC'] * 50) + 'mA'
-          allOperates["13"] = parseInt(result.substr(26, 2), 16); // 智能控制
-          allOperates["14"] = parseInt(result.substr(28, 2), 16); // 高级设置
-          allOperates["15"] = parseInt(result.substr(30, 2), 16); // 负载控制模式
-          allOperates["16"] = parseInt(result.substr(32, 2), 16); // 光控延迟时间
-          allOperates["17"] = parseInt(result.substr(34, 2), 16) / 10; // 光控电压
-          allOperates["18"] = parseInt(result.substr(36, 2), 16); // 蓄电池类型
-          allOperates["19"] = parseInt(result.substr(38, 2), 16) / 10; // 超压电压
-          allOperates["20"] = parseInt(result.substr(40, 2), 16) / 10; // 过放电压
-          allOperates["21"] = parseInt(result.substr(42, 2), 16) / 10; // 过放返回电压
-          allOperates["22"] = parseInt(result.substr(44, 2), 16) / 10; // 提升充电压
-          allOperates["23"] = parseInt(result.substr(46, 2), 16) / 10; // 浮充电压
-          allOperates["24"] = parseInt(result.substr(48, 2), 16); // 供电优先级别
-          allOperates["timeD"] = parseInt(result.substr(50, 2), 16); // 第四时段时间
-          allOperates["ID"] = parseInt(result.substr(52, 2), 16) * 50 + 150; // 第四时段电流
-          allOperates["timeE"] = parseInt(result.substr(54, 2), 16); // 第五时段时间
-          allOperates["IE"] = parseInt(result.substr(56, 2), 16) * 50 + 150; // 第五时段电流
-          allOperates["timeF"] = parseInt(result.substr(58, 2), 16); // 第六时段时间
-          allOperates["IF"] = parseInt(result.substr(60, 2), 16) * 50 + 150; // 第六时段电流
-          allOperates["31"] = parseInt(result.substr(62, 2), 16); // 系统电压等级
-          allOperates["32"] = parseInt(result.substr(64, 2), 16) / 10; // 充电电压
-          allOperates["33"] = parseInt(result.substr(66, 2), 16) / 10; // 充电电流
-          allOperates["34"] = parseInt(result.substr(68, 2), 16) / 10; // 充电结束电流
-          allOperates["35"] = parseInt(result.substr(70, 2), 16); // 厂家设置
-          // allOperates['36'] = parseInt(result.substr(72, 2)//客户设置
-          allOperates["37"] = parseInt(result.substr(74, 2), 16); // 协议版本编号
-          allOperates["38"] = parseInt(result.substr(72, 2), 16) - 40; // 充电高温保护
-          allOperates["39"] = parseInt(result.substr(74, 2), 16) - 40; // 充电低温保护
-          allOperates["3a"] = parseInt(result.substr(76, 2), 16) - 40; // 放电高温保护
-          allOperates["3b"] = parseInt(result.substr(78, 2), 16) - 40; // 放电低温保护
-          allOperates["3c"] = parseInt(result.substr(84, 2), 16); // 传感器延时启动时间
-          allOperates["3d"] = parseInt(result.substr(86, 2), 16); // 传感器触发延时关闭时间+
+          allOperates["13"] = parseInt(result.substr(26, 2), 16); // Smart control
+          allOperates["14"] = parseInt(result.substr(28, 2), 16); // Advanced settings
+          allOperates["15"] = parseInt(result.substr(30, 2), 16); // Load control mode
+          allOperates["16"] = parseInt(result.substr(32, 2), 16); // Light control delay time
+          allOperates["17"] = parseInt(result.substr(34, 2), 16) / 10; // Light control voltage
+          allOperates["18"] = parseInt(result.substr(36, 2), 16); // Battery type
+          allOperates["19"] = parseInt(result.substr(38, 2), 16) / 10; // Over-voltage
+          allOperates["20"] = parseInt(result.substr(40, 2), 16) / 10; // Over-discharge voltage
+          allOperates["21"] = parseInt(result.substr(42, 2), 16) / 10; // Over-discharge return voltage
+          allOperates["22"] = parseInt(result.substr(44, 2), 16) / 10; // Boost charge voltage
+          allOperates["23"] = parseInt(result.substr(46, 2), 16) / 10; // Float charge voltage
+          allOperates["24"] = parseInt(result.substr(48, 2), 16); // Power supply priority
+          allOperates["timeD"] = parseInt(result.substr(50, 2), 16); // Time period D
+          allOperates["ID"] = parseInt(result.substr(52, 2), 16) * 50 + 150; // Current period D
+          allOperates["timeE"] = parseInt(result.substr(54, 2), 16); // Time period E
+          allOperates["IE"] = parseInt(result.substr(56, 2), 16) * 50 + 150; // Current period E
+          allOperates["timeF"] = parseInt(result.substr(58, 2), 16); // Time period F
+          allOperates["IF"] = parseInt(result.substr(60, 2), 16) * 50 + 150; // Current period F
+          allOperates["31"] = parseInt(result.substr(62, 2), 16); // System voltage level
+          allOperates["32"] = parseInt(result.substr(64, 2), 16) / 10; // Charge voltage
+          allOperates["33"] = parseInt(result.substr(66, 2), 16) / 10; // Charge current
+          allOperates["34"] = parseInt(result.substr(68, 2), 16) / 10; // Charge end current
+          allOperates["35"] = parseInt(result.substr(70, 2), 16); // Manufacturer settings
+          // allOperates['36'] = parseInt(result.substr(72, 2)// Customer settings
+          allOperates["37"] = parseInt(result.substr(74, 2), 16); // Protocol version number
+          allOperates["38"] = parseInt(result.substr(72, 2), 16) - 40; // Charge high temp protection
+          allOperates["39"] = parseInt(result.substr(74, 2), 16) - 40; // Charge low temp protection
+          allOperates["3a"] = parseInt(result.substr(76, 2), 16) - 40; // Discharge high temp protection
+          allOperates["3b"] = parseInt(result.substr(78, 2), 16) - 40; // Discharge low temp protection
+          allOperates["3c"] = parseInt(result.substr(84, 2), 16); // Sensor delay start time
+          allOperates["3d"] = parseInt(result.substr(86, 2), 16); // Sensor trigger delay-off time
           return {
             type: "read",
             data: {
@@ -6372,12 +6372,12 @@ export default {
           };
         }
         if (result.substr(0, 2) == "40" && result.substr(2, 2) == "24") {
-          const batv = result.substr(6, 4); // 蓄电池电压
-          const outc = result.substr(12, 4); // 负载电流4
-          const spv = result.substr(22, 4); // 光电池电流4
-          const spc = result.substr(26, 4); // 光电池电压4
-          const cct = result.substr(34, 2); // 内部温度2
-          const bc = result.substr(70, 2); // 蓄电池余量,为255时为充电模式，需计算，计算公式为（当前电压-过放电压）/(充电电压-过放电压)*100%
+          const batv = result.substr(6, 4); // Battery voltage
+          const outc = result.substr(12, 4); // Load current
+          const spv = result.substr(22, 4); // Solar panel current
+          const spc = result.substr(26, 4); // Solar panel voltage
+          const cct = result.substr(34, 2); // Internal temperature
+          const bc = result.substr(70, 2); // Battery capacity
           return {
             type: "read",
             data: {
@@ -6433,7 +6433,7 @@ export default {
       command = comm + customChecksum(comm);
     } else if (!operateMap.some((item) => item.value == undefined)) {
       let comm = "200227";
-      // 使用对象来存储这些变量
+      // Use object to store these variables
       var variableStore = {
         o_11: null,
         o_12: null,
@@ -6514,7 +6514,7 @@ export default {
           case "timeF":
             variableStore.timeF = setHex(item.value);
             break;
-          // 补全其他变量的逻辑，假设后续也是类似的判断
+          // Complete logic for other variables, assuming similar judgment follows
           case "13":
             variableStore.o_13 = setHex(item.value);
             break;
@@ -6581,11 +6581,11 @@ export default {
       comm = comm + variableStore.timeB + variableStore.IB;
       comm = comm + variableStore.timeC + variableStore.IC;
       comm = comm + variableStore.o_13 + "01";
-      comm = comm + variableStore.o_15 + variableStore.o_16; // 负载控制模式 光控延迟时间
-      comm = comm + variableStore.o_17 + variableStore.o_18; // 光控电压 蓄电池类型
-      comm = comm + variableStore.o_19 + variableStore.o_20; // 超压电压 过放电压
-      comm = comm + variableStore.o_21 + variableStore.o_22; // 过放返回电压 提升充电压
-      comm = comm + variableStore.o_23 + "00"; // 浮充电压 供电优先级别
+      comm = comm + variableStore.o_15 + variableStore.o_16; // Load control mode + Light control delay time
+      comm = comm + variableStore.o_17 + variableStore.o_18; // Light control voltage + Battery type
+      comm = comm + variableStore.o_19 + variableStore.o_20; // Over-voltage + Over-discharge voltage
+      comm = comm + variableStore.o_21 + variableStore.o_22; // Over-discharge return voltage + Boost charge voltage
+      comm = comm + variableStore.o_23 + "00"; // Float charge voltage + Power supply priority
       comm = comm + variableStore.timeD + variableStore.ID;
       comm = comm + variableStore.timeE + variableStore.IE;
       comm = comm + variableStore.timeF + "0000" + variableStore.IF;

@@ -37,7 +37,7 @@ export default {
       cmd: command,
       timeout: 1000,
       resolveFn: function (result) {
-        console.log(result, "收到的数据16进制");
+        console.log(result, "Received data in hex");
         while (addr.length < 2) {
           addr = "0" + addr;
         }

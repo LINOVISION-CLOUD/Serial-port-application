@@ -14,21 +14,21 @@ function calculateModbusCRC16(data) {
 }
 
 export function appendCRC16ToHexString(hexString) {
-    // 将十六进制字符串转换为字节数组
+    // Convert hex string to byte array
     const bytes = [];
     for (let i = 0; i < hexString.length; i += 2) {
         bytes.push(parseInt(hexString.substr(i, 2), 16));
     }
 
-    // 计算 CRC16 值
+    // Calculate CRC16 value
     const crc = calculateModbusCRC16(bytes);
 
-    // 将 CRC16 值拆分为两个字节
+    // Split CRC16 value into two bytes
     const crcBytes = [(crc & 0xFF), (crc >> 8)];
 
-    // 将 CRC16 字节转换为十六进制字符串
+    // Convert CRC16 bytes to hex string
     const crcHex = crcBytes.map(byte => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
 
-    // 将 CRC16 追加到原始十六进制字符串后面
+    // Append CRC16 to original hex string
     return hexString + crcHex;
 }

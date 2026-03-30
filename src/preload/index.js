@@ -1,23 +1,27 @@
-const { contextBridge } = require("electron");
+const { contextBridge, ipcRenderer } = require("electron");
 const { SerialPort } = require("serialport");
+const { Buffer } = require("buffer");
 
-// 存储打开的串口实例（路径 -> 实例）
+// Expose Buffer to renderer process
+contextBridge.exposeInMainWorld("Buffer", Buffer);
+
+// Store open serial port instances (path -> instance)
 const openPorts = new Map();
-// 存储每个串口的数据缓冲区（路径 -> 缓冲区）
+// Store data buffer for each port (path -> buffer)
 const dataBuffers = new Map();
-// 存储每个串口的定时器（路径 -> 定时器 ID）
+// Store timer for each port (path -> timer ID)
 const timers = new Map();
-// 存储每个串口的事件监听器（路径 -> 监听器数组）
+// Store event listeners for each port (path -> listeners array)
 const dataListeners = new Map();
 
 contextBridge.exposeInMainWorld("electronAPI", {
-  // 获取可用串口列表
+  // Get available serial ports list
   getSerialPorts: () => SerialPort.list(),
 
-  // 创建串口（自动处理旧端口关闭）
+  // Create serial port (auto handle old port close)
   createSerialPort: (path, options) => {
     return new Promise((resolve, reject) => {
-      // 关闭已存在的同路径端口并移除监听器
+      // Close existing port at same path and remove listeners
       if (openPorts.has(path)) {
         openPorts.get(path).close();
         removeAllListeners(path);
@@ -27,10 +31,10 @@ contextBridge.exposeInMainWorld("electronAPI", {
       const port = new SerialPort({ path, ...options });
       port.on("open", () => {
         openPorts.set(path, port);
-        // 初始化该串口的数据缓冲区和监听器存储
+        // Initialize data buffer and listeners storage for this port
         dataBuffers.set(path, Buffer.alloc(0));
         dataListeners.set(path, []);
-        console.log("串口打开:", path);
+        console.log("Serial port opened:", path);
         resolve();
       });
       port.on("error", (error) => {
@@ -38,13 +42,13 @@ contextBridge.exposeInMainWorld("electronAPI", {
         dataBuffers.delete(path);
         timers.delete(path);
         removeAllListeners(path);
-        console.error("串口创建失败:", error);
+        console.error("Failed to create serial port:", error);
         reject(new Error("Open failed, the target serial port is occupied"));
       });
     });
   },
 
-  // 发送数据
+  // Send data (support hex string)
   sendData: (path, data) => {
     return new Promise((resolve, reject) => {
       const port = openPorts.get(path);
@@ -53,13 +57,16 @@ contextBridge.exposeInMainWorld("electronAPI", {
         return;
       }
 
-      // 添加超时控制（2 秒）
+      // If hex string, convert to Buffer
+      const buffer = typeof data === "string" ? Buffer.from(data, "hex") : data;
+
+      // Add timeout control (2 seconds)
       const timeout = setTimeout(() => {
         reject(new Error("Serial port unknown exception: Timeout"));
       }, 2000);
 
-      port.write(data, (err) => {
-        clearTimeout(timeout); // 成功/失败时清除超时定时器
+      port.write(buffer, (err) => {
+        clearTimeout(timeout); // Clear timeout timer on success/failure
         if (err) {
           console.error("Data sending failed:", err);
           reject(err);
@@ -70,36 +77,36 @@ contextBridge.exposeInMainWorld("electronAPI", {
     });
   },
 
-  // 获取缓冲区数据
+  // Get buffer data
   getDataBuffer: (path) => {
     return dataBuffers.get(path) || Buffer.alloc(0);
   },
 
-  // 清空缓冲区数据
+  // Clear buffer data
   clearDataBuffer: (path) => {
     dataBuffers.set(path, Buffer.alloc(0));
   },
 
-  // 绑定数据接收事件（替换旧监听器）
+  // Bind data receive event (replace old listeners)
   onData: (path, callback) => {
     const port = openPorts.get(path);
     if (port && port.isOpen) {
-      // 移除该路径上的所有旧监听器
+      // Remove all old listeners for this path
       removeAllListeners(path);
 
-      // 创建新监听器
+      // Create new listener
       const dataListener = (chunk) => {
         const buffer = dataBuffers.get(path);
         const newBuffer = Buffer.concat([buffer, chunk]);
         dataBuffers.set(path, newBuffer);
 
-        // 清除之前的定时器
+        // Clear previous timer
         const prevTimer = timers.get(path);
         if (prevTimer) {
           clearTimeout(prevTimer);
         }
 
-        // 计算一个字符传输时间（单位：毫秒）
+        // Calculate one character transmission time (in milliseconds)
         const baudRate = port.settings.baudRate;
         const dataBits = port.settings.dataBits;
         const stopBits = port.settings.stopBits;
@@ -109,9 +116,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
           1000 *
           (1 + dataBits + (hasParity ? 1 : 0) + stopBits);
 
-        // 计算 3.5 个字符传输时间（单位：毫秒）
+        // Calculate 3.5 character transmission time (in milliseconds)
         const idleTime = 20 * charTime;
-        // 开启新的定时器
+        // Start new timer
         const newTimer = setTimeout(() => {
           const completeMessage = dataBuffers.get(path);
           callback(completeMessage);
@@ -121,29 +128,29 @@ contextBridge.exposeInMainWorld("electronAPI", {
         timers.set(path, newTimer);
       };
 
-      // 注册新监听器并保存引用
+      // Register new listener and save reference
       port.on("data", dataListener);
       dataListeners.get(path).push(dataListener);
     } else {
-      console.error("数据事件绑定失败：串口未打开", path);
+      console.error("Data event binding failed: serial port not open", path);
     }
   },
 
-  // 移除数据接收事件监听器
+  // Remove data receive event listener
   offData: (path) => {
     removeAllListeners(path);
   },
 
-  // 关闭串口
+  // Close serial port
   closeSerialPort: (path) => {
     return new Promise((resolve, reject) => {
       const port = openPorts.get(path);
       if (!port) {
-        resolve(); // 无实例直接 resolve
+        resolve(); // Resolve directly if no instance
         return;
       }
 
-      // 移除监听器和定时器
+      // Remove listeners and timers
       removeAllListeners(path);
       const timer = timers.get(path);
       if (timer) {
@@ -161,9 +168,57 @@ contextBridge.exposeInMainWorld("electronAPI", {
       });
     });
   },
+
+  // ========== Historical Data Related API ==========
+
+  // Save historical data
+  saveHistoryData: (deviceType, data) => {
+    return ipcRenderer.invoke("save-history-data", deviceType, data);
+  },
+
+  // Get historical data
+  getHistoryData: (deviceType, startTime, endTime) => {
+    return ipcRenderer.invoke(
+      "get-history-data",
+      deviceType,
+      startTime,
+      endTime,
+    );
+  },
+
+  // Export Excel (only pass parameters, data read directly by main process)
+  exportToExcel: (deviceType, checks, filePath, startTime, endTime) => {
+    // Only transfer serializable data
+    const serializableChecks = checks.map((c) => ({
+      check: c.check,
+      name: c.name,
+    }));
+    return ipcRenderer.invoke(
+      "export-to-excel",
+      deviceType,
+      serializableChecks,
+      filePath,
+      startTime,
+      endTime,
+    );
+  },
+
+  // Show save file dialog
+  showSaveDialog: (options) => {
+    return ipcRenderer.invoke("show-save-dialog", options);
+  },
+
+  hexToBuffer: (hexString) => {
+    return Buffer.from(hexString, "hex");
+  },
+
+  // 修改原来的 binaryToHex (确保它能处理各种输入)
+  binaryToHex: (binaryData) => {
+    return Buffer.from(binaryData).toString("hex").toUpperCase();
+  },
 });
 
-// 辅助函数：移除指定路径的所有监听器
+// Helper function: remove all listeners for specified path
 function removeAllListeners(path) {
   const port = openPorts.get(path);
   if (port && dataListeners.has(path)) {
@@ -171,6 +226,6 @@ function removeAllListeners(path) {
     listeners.forEach((listener) => {
       port.off("data", listener);
     });
-    dataListeners.get(path).length = 0; // 清空数组
+    dataListeners.get(path).length = 0; // Clear array
   }
 }

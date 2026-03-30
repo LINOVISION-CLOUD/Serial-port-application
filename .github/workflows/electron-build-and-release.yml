@@ -3,7 +3,7 @@ name: LINOVISION Tool Box
 on:
   push:
     tags:
-      - v*  # 匹配所有以 v 开头的标签
+      - v*  # Match all tags starting with v
 
 jobs:
   build:
@@ -40,7 +40,7 @@ jobs:
           fi
           
       - name: Build and release
-        shell: bash  # 关键修改：指定使用 bash 执行脚本
+        shell: bash  # Specify using bash to execute script
         run: |
           if [ "${{ matrix.os }}" == "macos-latest" ]; then
             npm run dist -- --mac

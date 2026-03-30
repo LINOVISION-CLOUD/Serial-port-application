@@ -152,15 +152,15 @@ import { useDeviceStore } from "../stores/deviceStore.js";
 import { storeToRefs } from "pinia";
 const deviceStore = useDeviceStore();
 const availableBaudRates = ref([
-  2400, // 传统拨号调制解调器常用
-  4800, // 低速串口设备
-  9600, // 常见工业设备、Arduino默认波特率
-  14400, // 较少使用的过渡速率
-  19200, // 传统串口设备
-  38400, // 部分工业设备和传感器
-  57600, // 早期串口通信标准
-  115200, // 现代单片机（如ESP32）、多数串口设备默认
-  230400, // 高速串口通信
+  2400, // Common for traditional dial-up modems
+  4800, // Low-speed serial devices
+  9600, // Common industrial devices, Arduino default
+  14400, // Less common transitional rate
+  19200, // Traditional serial devices
+  38400, // Some industrial devices and sensors
+  57600, // Early serial communication standard
+  115200, // Modern microcontrollers (e.g., ESP32), most serial devices default
+  230400, // High-speed serial communication
 ]);
 const { baudRate, slaveAddress, deviceTypes } = storeToRefs(deviceStore);
 
@@ -209,11 +209,11 @@ const discoverDevices = async () => {
       ElMessage.warning("No valid slave address found");
     }
   } catch (error) {
-    // 处理超时或其他错误
-    ElMessage.error(`Failed to find slave address：${error.message}`);
+    // Handle timeout or other errors
+    ElMessage.error(`Failed to find slave address: ${error.message}`);
   } finally {
     discoverLoading.value = false;
-    deviceStore.resetDiscovery(); // 重置查找索引
+    deviceStore.resetDiscovery(); // Reset discovery index
   }
 };
 
@@ -224,10 +224,10 @@ const startSending = async () => {
 
   try {
     await deviceStore.openSerialPort();
-    await deviceStore.sendReadCommand(); // 等待命令发送（可能抛出超时）
+    await deviceStore.sendReadCommand(); // Wait for command send (may throw timeout)
     isRunning.value = true;
   } catch (error) {
-    // 处理发送超时或串口错误
+    // Handle send timeout or serial port error
     isRunning.value = false;
     ElMessage.error(error.message);
   } finally {
@@ -270,7 +270,7 @@ const doConfig = ref(null);
 const configWrite = () => {
   doConfig.value.show();
 };
-// 同步数据
+// Sync data
 watch(
   () => deviceStore.slaveAddress,
   (newValue) => {
@@ -296,5 +296,5 @@ onMounted(() => {
 </script>
 
 <style scoped>
-/* 可添加组件级样式 */
+/* Add component-level styles here */
 </style>
