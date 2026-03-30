@@ -55,7 +55,53 @@ app.whenReady().then(() => {
 
   // Check for updates
   if (app.isPackaged) {
-    autoUpdater.checkForUpdatesAndNotify();
+    console.log("[Updater] App is packaged, version:", app.getVersion());
+
+    // Configure autoUpdater for GitHub
+    autoUpdater.autoDownload = false;
+    autoUpdater.autoInstallOnAppQuit = true;
+
+    // Add logging for all events
+    autoUpdater.on('checking-for-update', () => {
+      console.log('[Updater] Checking for update...');
+    });
+
+    autoUpdater.on('update-available', (info) => {
+      console.log('[Updater] Update available:', info.version);
+      // Notify renderer process via IPC (no native dialog)
+      const mainWindow = BrowserWindow.getAllWindows()[0];
+      if (mainWindow) {
+        mainWindow.webContents.send('update-available', info);
+      }
+    });
+
+    autoUpdater.on('update-not-available', (info) => {
+      console.log('[Updater] Update not available, current version:', info?.version);
+    });
+
+    autoUpdater.on('error', (err) => {
+      console.error('[Updater] Error:', err.message);
+      const mainWindow = BrowserWindow.getAllWindows()[0];
+      if (mainWindow) {
+        mainWindow.webContents.send('download-error', err.message);
+      }
+    });
+
+    autoUpdater.on('update-downloaded', (info) => {
+      console.log('[Updater] Update downloaded:', info.version);
+      const mainWindow = BrowserWindow.getAllWindows()[0];
+      if (mainWindow) {
+        mainWindow.webContents.send('update-downloaded', info);
+      }
+    });
+
+    // Force check for updates
+    setTimeout(() => {
+      console.log('[Updater] Starting update check...');
+      autoUpdater.checkForUpdates();
+    }, 2000);
+  } else {
+    console.log("[Updater] Dev mode - skipping update check");
   }
 
   // ========== Historical Data IPC Handlers ==========
@@ -75,6 +121,37 @@ app.whenReady().then(() => {
     return dialog.showSaveDialog(options);
   });
 
+  // Check for updates handler
+  ipcMain.handle('check-for-updates', async () => {
+    console.log('[IPC] Check for updates requested from renderer');
+    try {
+      const result = await autoUpdater.checkForUpdates();
+      console.log('[IPC] Update check result:', result?.updateInfo?.version);
+      return { success: true, info: result?.updateInfo };
+    } catch (error) {
+      console.error('[IPC] Update check error:', error.message);
+      return { success: false, error: error.message };
+    }
+  });
+
+  // Download update handler
+  ipcMain.handle('download-update', async () => {
+    console.log('[IPC] Download update requested');
+    try {
+      await autoUpdater.downloadUpdate();
+      return { success: true };
+    } catch (error) {
+      console.error('[IPC] Download update error:', error.message);
+      return { success: false, error: error.message };
+    }
+  });
+
+  // Restart app handler
+  ipcMain.handle('restart-app', () => {
+    console.log('[IPC] Restart app requested');
+    autoUpdater.quitAndInstall();
+  });
+
   app.on("activate", function () {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
@@ -84,32 +161,30 @@ app.on("window-all-closed", function () {
   if (process.platform !== "darwin") app.quit();
 });
 
-// Listen for update download complete event
-autoUpdater.on("update-downloaded", (info) => {
-  const dialogOpts = {
-    type: "info",
-    buttons: ["Restart", "Later"],
-    title: "App Updates",
-    message:
-      "A new version has been found. Do you want to restart the app immediately to complete the update?",
-    detail: `New version content:${info.releaseNotes}`,
-  };
-  dialog.showMessageBox(dialogOpts).then((returnValue) => {
-    if (returnValue.response === 0) autoUpdater.quitAndInstall();
-  });
+// Listen for update download progress
+autoUpdater.on('download-progress', (progressObj) => {
+  console.log('[Updater] Download progress:', progressObj.percent);
+  const mainWindow = BrowserWindow.getAllWindows()[0];
+  if (mainWindow) {
+    mainWindow.webContents.send('download-progress', { percent: progressObj.percent });
+  }
 });
 
 // Listen for update error event
 autoUpdater.on("error", (message) => {
-  console.error("Update error:", message);
+  console.error('[Updater] Update error:', message);
+  const mainWindow = BrowserWindow.getAllWindows()[0];
+  if (mainWindow) {
+    mainWindow.webContents.send('download-error', message.message || message);
+  }
 });
 
 // Listen for update available event
 autoUpdater.on("update-available", () => {
-  console.log("Update Available");
+  console.log("[Updater] Update Available");
 });
 
 // Listen for update not available event
 autoUpdater.on("update-not-available", () => {
-  console.log("No updates available");
+  console.log("[Updater] No updates available");
 });

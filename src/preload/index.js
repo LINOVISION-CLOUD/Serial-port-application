@@ -212,10 +212,52 @@ contextBridge.exposeInMainWorld("electronAPI", {
     return Buffer.from(hexString, "hex");
   },
 
-  // 修改原来的 binaryToHex (确保它能处理各种输入)
+  // Convert binary to hex (for renderer process use)
   binaryToHex: (binaryData) => {
     return Buffer.from(binaryData).toString("hex").toUpperCase();
   },
+
+  // Check for updates (exposed for testing)
+  checkForUpdates: () => {
+    return ipcRenderer.invoke("check-for-updates");
+  },
+
+  // Download update
+  downloadUpdate: () => {
+    return ipcRenderer.invoke("download-update");
+  },
+
+  // Restart app
+  restartApp: () => {
+    return ipcRenderer.invoke("restart-app");
+  },
+
+  // Listen for download progress
+  onDownloadProgress: (callback) => {
+    ipcRenderer.on("download-progress", (_event, progressObj) => {
+      if (progressObj && typeof progressObj.percent === 'number') {
+        callback(progressObj.percent);
+      }
+    });
+  },
+
+  // Listen for update downloaded
+  onUpdateDownloaded: (callback) => {
+    ipcRenderer.on("update-downloaded", (_event, info) => callback(info));
+  },
+
+  // Listen for download error
+  onDownloadError: (callback) => {
+    ipcRenderer.on("download-error", (_event, error) => callback(error));
+  },
+
+  // Listen for update available
+  onUpdateAvailable: (callback) => {
+    ipcRenderer.on("update-available", (_event, info) => callback(info));
+  },
+
+  // Get app packaged status
+  isPackaged: false,
 });
 
 // Helper function: remove all listeners for specified path
