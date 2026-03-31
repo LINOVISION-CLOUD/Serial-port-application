@@ -146,7 +146,7 @@ const downloadStatus = ref(null);
 const hasUpdate = ref(false);
 const updateDialogVisible = ref(false);
 const updateInfo = ref(null);
-const currentVersion = ref("1.0.3");
+const currentVersion = ref("1.0.5");
 
 const checkForUpdates = async () => {
   checking.value = true;
@@ -157,14 +157,17 @@ const checkForUpdates = async () => {
   try {
     const result = await window.electronAPI?.checkForUpdates?.();
     console.log("Update check result:", result);
-
-    if (result?.success && result?.info) {
+    if (
+      result?.success &&
+      result?.info &&
+      result.info.version != currentVersion.value
+    ) {
       updateInfo.value = result.info;
       hasUpdate.value = true;
       updateDialogVisible.value = true;
       ElMessage.info(`Update available: ${result.info.version}`);
     } else {
-      ElMessage.success("You are using the latest version");
+      // ElMessage.success("You are using the latest version");
     }
   } catch (error) {
     console.error("Check update error:", error);

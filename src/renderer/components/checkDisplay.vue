@@ -1,7 +1,16 @@
 <template>
   <div class="checks-display">
     <!-- Time range picker and export button -->
-    <div class="toolbar" style="margin-bottom: 20px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+    <div
+      class="toolbar"
+      style="
+        margin-bottom: 20px;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        flex-wrap: wrap;
+      "
+    >
       <el-date-picker
         v-model="timeRange"
         type="datetimerange"
@@ -10,9 +19,13 @@
         end-placeholder="End time"
         :default-time="[defaultStartTime, defaultEndTime]"
         @change="onTimeRangeChange"
-        style="width: 500px;"
+        style="width: 500px"
         :clearable="true"
-        :disabled="deviceStore.selectedDeviceType === undefined || deviceStore.selectedDeviceType === null"
+        :disabled="
+          deviceStore.selectedDeviceType === undefined ||
+          deviceStore.selectedDeviceType === null
+        "
+        :picker-options="pickerOptions"
       />
       <el-button
         type="primary"
@@ -58,10 +71,14 @@
 
     <!-- Export dialog -->
     <el-dialog v-model="exportDialogVisible" title="Export Data" width="500px">
-      <div style="margin-bottom: 15px;">
-        <p style="margin: 0 0 10px 0;">Select items to export:</p>
+      <div style="margin-bottom: 15px">
+        <p style="margin: 0 0 10px 0">Select items to export:</p>
         <el-checkbox-group v-model="selectedChecksForExport">
-          <div v-for="check in checks" :key="check.check" style="margin-bottom: 8px;">
+          <div
+            v-for="check in checks"
+            :key="check.check"
+            style="margin-bottom: 8px"
+          >
             <el-checkbox :label="check.check">{{ check.name }}</el-checkbox>
           </div>
         </el-checkbox-group>
@@ -69,7 +86,9 @@
       <template #footer>
         <span class="dialog-footer">
           <el-button @click="exportDialogVisible = false">Cancel</el-button>
-          <el-button type="primary" @click="confirmExport" :loading="exporting">Export</el-button>
+          <el-button type="primary" @click="confirmExport" :loading="exporting"
+            >Export</el-button
+          >
         </span>
       </template>
     </el-dialog>
@@ -94,8 +113,9 @@ const chartRefs = ref({});
 // Time range related
 const timeRange = ref(null);
 const loadingHistory = ref(false);
+// Default time: today 00:00 to tomorrow 00:00
 const defaultStartTime = new Date(new Date().setHours(0, 0, 0, 0));
-const defaultEndTime = new Date();
+const defaultEndTime = new Date(new Date().setHours(24, 0, 0, 0));
 
 // Data merging related
 const allChartData = ref({}); // Stores all data (historical + real-time)
@@ -105,15 +125,26 @@ const exportDialogVisible = ref(false);
 const selectedChecksForExport = ref([]);
 const exporting = ref(false);
 
-// Internal time range (used for actual data loading, UI shows empty)
-const internalTimeRange = ref(null);
+// Picker options to allow selecting future dates
+const pickerOptions = {
+  disabledDate: () => false, // Allow selecting any date
+};
 
 // Button disabled state calculation
 const isButtonsDisabled = computed(() => {
-  const noDevice = deviceStore.selectedDeviceType === undefined || deviceStore.selectedDeviceType === null;
-  const noTimeRange = !timeRange.value || !timeRange.value[0] || !timeRange.value[1];
-  const noInternalTimeRange = !internalTimeRange.value || !internalTimeRange.value[0] || !internalTimeRange.value[1];
-  return noDevice || (noTimeRange && noInternalTimeRange);
+  const noDevice =
+    deviceStore.selectedDeviceType === undefined ||
+    deviceStore.selectedDeviceType === null;
+  const noTimeRange =
+    !timeRange.value || !timeRange.value[0] || !timeRange.value[1];
+  return noDevice || noTimeRange;
+});
+
+// Export button disabled state (only check time range, not device)
+const isExportDisabled = computed(() => {
+  const noTimeRange =
+    !timeRange.value || !timeRange.value[0] || !timeRange.value[1];
+  return noTimeRange;
 });
 
 // Generate xAxis axisLabel config
@@ -141,7 +172,7 @@ const getChartOption = (check, checkDetail) => {
       },
       formatter: (params) => {
         const d = params.data;
-        if (!d || d.length < 3) return '';
+        if (!d || d.length < 3) return "";
         const time = moment(d[2]).format("YYYY-MM-DD HH:mm:ss");
         return `${time}<br/>Value: ${d[1].toFixed(2)} ${
           checkDetail.company || ""
@@ -216,15 +247,15 @@ const initCharts = () => {
     }
     const checkDetail = queryCheck(check.check);
     chartInstances.value[check.check].setOption(
-      getChartOption(check.check, checkDetail)
+      getChartOption(check.check, checkDetail),
     );
   });
 };
 
-// Initialize on onMounted, do not set time range, wait for user to select device
+// Initialize on onMounted, set default time range (today 00:00 to tomorrow 00:00)
 onMounted(() => {
-  // Do not set default time, let time picker show empty
-  timeRange.value = null;
+  // Set default time range
+  timeRange.value = [defaultStartTime, defaultEndTime];
 
   if (checks.value.length > 0) {
     nextTick(() => {
@@ -249,23 +280,18 @@ watch(
     if (newType === undefined || newType === null) {
       // No device selected, clear time range
       timeRange.value = null;
-      internalTimeRange.value = null;
       return;
     }
 
-    // After selecting device, UI time picker shows empty, but internal time range is set for loading today's data
-    const now = new Date();
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    internalTimeRange.value = [today, now];
-    timeRange.value = null; // UI shows empty
+    // After selecting device, set default time range (today 00:00 to tomorrow 00:00)
+    timeRange.value = [defaultStartTime, defaultEndTime];
 
     // Wait a bit for UI to update
     await nextTick();
-    // Load today's data using internal time range
-    loadHistoryDataWithTimeRange(internalTimeRange.value);
+    // Load data using default time range
+    loadHistoryData();
   },
-  { immediate: true }
+  { immediate: true },
 );
 
 // Listen for checks changes, update charts
@@ -287,7 +313,7 @@ watch(
 
     initCharts();
   },
-  { immediate: true }
+  { immediate: true },
 );
 
 // Listen for receivedData changes (real-time data update) - append to existing data
@@ -316,7 +342,7 @@ watch(
 
       // Check if data for this timestamp already exists to avoid duplicates
       const existingIndex = allChartData.value[checkKey].findIndex(
-        item => Math.abs(item.x - pushData.x) < 1000 // Data within 1 second is considered the same
+        (item) => Math.abs(item.x - pushData.x) < 1000, // Data within 1 second is considered the same
       );
 
       if (existingIndex === -1) {
@@ -337,48 +363,25 @@ watch(
       const checkDetail = queryCheck(checkKey);
       if (chartInstances.value[checkKey]) {
         chartInstances.value[checkKey].setOption(
-          getChartOption(checkKey, checkDetail)
+          getChartOption(checkKey, checkDetail),
         );
       }
     });
   },
-  { deep: true }
+  { deep: true },
 );
 
-// Load historical data (does not interrupt real-time data) - use UI time range or internal time range
+// Load historical data (does not interrupt real-time data) - use UI time range
 const loadHistoryData = async () => {
-  // Determine which time range to use
-  const effectiveTimeRange = timeRange.value || internalTimeRange.value;
-
-  if (!effectiveTimeRange || !effectiveTimeRange[0] || !effectiveTimeRange[1]) {
+  if (!timeRange.value || !timeRange.value[0] || !timeRange.value[1]) {
     ElMessage.warning("Please select time range");
     return;
   }
 
   loadingHistory.value = true;
   try {
-    const startTime = effectiveTimeRange[0].getTime();
-    const endTime = effectiveTimeRange[1].getTime();
-
-    await loadAndProcessData(startTime, endTime);
-  } catch (error) {
-    console.error("Failed to load data:", error);
-    ElMessage.error("Failed to load data: " + error.message);
-  } finally {
-    loadingHistory.value = false;
-  }
-};
-
-// Load data using internal time range (used when UI time range is empty)
-const loadHistoryDataWithTimeRange = async (timeRangeValue) => {
-  if (!timeRangeValue || !timeRangeValue[0] || !timeRangeValue[1]) {
-    return;
-  }
-
-  loadingHistory.value = true;
-  try {
-    const startTime = timeRangeValue[0].getTime();
-    const endTime = timeRangeValue[1].getTime();
+    const startTime = timeRange.value[0].getTime();
+    const endTime = timeRange.value[1].getTime();
 
     await loadAndProcessData(startTime, endTime);
   } catch (error) {
@@ -391,13 +394,7 @@ const loadHistoryDataWithTimeRange = async (timeRangeValue) => {
 
 // Common function for loading and processing data
 const loadAndProcessData = async (startTime, endTime) => {
-  // Check if time range includes future time, adjust to current time if so
-  const now = Date.now();
-  if (endTime > now) {
-    if (timeRange.value && timeRange.value[1]) {
-      timeRange.value[1] = new Date(now);
-    }
-  }
+  // Allow future time selection, do not adjust
 
   const result = await deviceStore.loadHistoryData(startTime, endTime);
 
@@ -411,9 +408,9 @@ const loadAndProcessData = async (startTime, endTime) => {
     });
 
     // Fill historical data
-    result.data.forEach(item => {
+    result.data.forEach((item) => {
       if (item.checks) {
-        item.checks.forEach(check => {
+        item.checks.forEach((check) => {
           if (allChartData.value[check.check]) {
             allChartData.value[check.check].push({
               x: new Date(item.timestamp).getTime(),
@@ -433,7 +430,9 @@ const loadAndProcessData = async (startTime, endTime) => {
 
     // Sync to chartDataMap
     checks.value.forEach((check) => {
-      chartDataMap.value[check.check] = [...(allChartData.value[check.check] || [])];
+      chartDataMap.value[check.check] = [
+        ...(allChartData.value[check.check] || []),
+      ];
     });
 
     // Update charts
@@ -442,7 +441,7 @@ const loadAndProcessData = async (startTime, endTime) => {
       const checkDetail = queryCheck(check.check);
       if (chartInstances.value[check.check]) {
         chartInstances.value[check.check].setOption(
-          getChartOption(check.check, checkDetail)
+          getChartOption(check.check, checkDetail),
         );
       }
     });
@@ -457,15 +456,12 @@ const onTimeRangeChange = (value) => {
   // Load data when time changes
   if (value && value[0] && value[1]) {
     loadHistoryData();
-  } else {
-    // User cleared time picker, clear internal time range
-    internalTimeRange.value = null;
   }
 };
 
 // Show export dialog
 const showExportDialog = () => {
-  selectedChecksForExport.value = checks.value.map(c => c.check);
+  selectedChecksForExport.value = checks.value.map((c) => c.check);
   exportDialogVisible.value = true;
 };
 
@@ -478,31 +474,30 @@ const confirmExport = async () => {
 
   exporting.value = true;
   try {
-    // Set default filename - use UI time range or internal time range
+    // Set default filename - use UI time range
     const device = deviceStore.deviceTypes[deviceStore.selectedDeviceType];
-    const deviceName = device ? device.name.replace(/[\/\\:*?"<>|]/g, '_') : 'device';
+    const deviceName = device
+      ? device.name.replace(/[\/\\:*?"<>|]/g, "_")
+      : "device";
 
-    // Determine which time range to use
-    const exportTimeRange = timeRange.value || internalTimeRange.value;
-    if (!exportTimeRange || !exportTimeRange[0] || !exportTimeRange[1]) {
+    // Use time range from UI
+    if (!timeRange.value || !timeRange.value[0] || !timeRange.value[1]) {
       ElMessage.warning("Please select time range");
       exporting.value = false;
       return;
     }
 
-    const startTime = moment(exportTimeRange[0]).format('YYYYMMDD');
-    const endTime = moment(exportTimeRange[1]).format('MMDD');
+    const startTime = moment(timeRange.value[0]).format("YYYYMMDD");
+    const endTime = moment(timeRange.value[1]).format("MMDD");
     const defaultFileName = `${deviceName}_${startTime}-${endTime}.csv`;
 
     // Show save dialog
     const result = await window.electronAPI.showSaveDialog({
       defaultPath: defaultFileName,
-      filters: [
-        { name: 'CSV Files', extensions: ['csv'] }
-      ],
+      filters: [{ name: "CSV Files", extensions: ["csv"] }],
     });
 
-    console.log('Save dialog result:', result);
+    console.log("Save dialog result:", result);
 
     if (result.canceled || !result.filePath) {
       exporting.value = false;
@@ -510,25 +505,27 @@ const confirmExport = async () => {
     }
 
     // Get selected check details
-    const selectedChecks = checks.value.filter(c =>
-      selectedChecksForExport.value.includes(c.check)
+    const selectedChecks = checks.value.filter((c) =>
+      selectedChecksForExport.value.includes(c.check),
     );
 
     // Export using current chart data
     const exportResult = await deviceStore.exportHistoryDataWithChartData(
       selectedChecks,
       result.filePath,
-      exportTimeRange[0].getTime(),
-      exportTimeRange[1].getTime()
+      timeRange.value[0].getTime(),
+      timeRange.value[1].getTime(),
     );
 
-    console.log('Export result:', exportResult);
+    console.log("Export result:", exportResult);
 
     if (exportResult.success) {
       ElMessage.success("Export successful");
       exportDialogVisible.value = false;
     } else {
-      ElMessage.error("Export failed: " + (exportResult.error || "Unknown error"));
+      ElMessage.error(
+        "Export failed: " + (exportResult.error || "Unknown error"),
+      );
     }
   } catch (error) {
     console.error("Export failed:", error);

@@ -88,7 +88,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   },
 
   // Bind data receive event (replace old listeners)
-  onData: (path, callback) => {
+  onData: (path, callback, options = {}) => {
     const port = openPorts.get(path);
     if (port && port.isOpen) {
       // Remove all old listeners for this path
@@ -106,24 +106,17 @@ contextBridge.exposeInMainWorld("electronAPI", {
           clearTimeout(prevTimer);
         }
 
-        // Calculate one character transmission time (in milliseconds)
-        const baudRate = port.settings.baudRate;
-        const dataBits = port.settings.dataBits;
-        const stopBits = port.settings.stopBits;
-        const hasParity = port.settings.parity !== "none";
-        const charTime =
-          (1 / baudRate) *
-          1000 *
-          (1 + dataBits + (hasParity ? 1 : 0) + stopBits);
+        // Universal serial port tool approach:
+        // Use fixed idle timeout regardless of data length
+        // This is how SSCOM, Putty, AccessPort work
+        const customTimeout = options.timeout || 50; // Default 50ms, can be overridden
 
-        // Calculate 3.5 character transmission time (in milliseconds)
-        const idleTime = 20 * charTime;
         // Start new timer
         const newTimer = setTimeout(() => {
           const completeMessage = dataBuffers.get(path);
           callback(completeMessage);
           dataBuffers.set(path, Buffer.alloc(0));
-        }, idleTime);
+        }, customTimeout);
 
         timers.set(path, newTimer);
       };

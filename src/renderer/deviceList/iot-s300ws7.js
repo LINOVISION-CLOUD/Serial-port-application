@@ -7,6 +7,7 @@ export default {
   defaultStopBits: 1,
   defaultParity: "even",
   needSlaveAddress: true,
+  expectedFrameLength: 39, // Expected response frame length in bytes
   defaultChecks: [
     {
       name: "Air Temperature",
@@ -164,18 +165,34 @@ export default {
     const command = appendCRC16ToHexString(addr + "0300000002");
     return {
       cmd: command,
-      timeout: 1000,
+      timeout: 3000,
       resolveFn: function (result) {
+        console.log("WS7 raw data:", result, "length:", result.length);
         while (addr.length < 2) {
           addr = "0" + addr;
         }
-        if (
-          result.substr(0, 2) !== addr ||
-          appendCRC16ToHexString(
-            result.substr(0, result.length - 4)
-          ).toUpperCase() !== result.toUpperCase()
-        )
+
+        // 数据长度检查：完整帧应该是 2(地址) + 2(功能码) + 2(字节数) + 数据 + 4(CRC) = 至少 68 字符
+        if (result.length < 10) {
+          console.log("Data too short, waiting for more...");
           return null;
+        }
+
+        // 检查地址和功能码
+        if (result.substr(0, 2) !== addr || result.substr(2, 2) !== "03") {
+          console.log("Invalid address or function code");
+          return null;
+        }
+
+        // CRC 校验
+        if (
+          appendCRC16ToHexString(
+            result.substr(0, result.length - 4),
+          ).toUpperCase() !== result.toUpperCase()
+        ) {
+          console.log("CRC check failed");
+          return null;
+        }
 
         const temp = parseInt(result.slice(6, 14), 16) / 1000;
         const hum = parseInt(result.slice(14, 22), 16) / 1000;

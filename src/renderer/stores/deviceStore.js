@@ -58,8 +58,11 @@ export const useDeviceStore = defineStore("device", {
           stopBits: this.stopBits,
           parity: this.parity,
         });
-        window.electronAPI.onData(this.portPath, (data) =>
-          this.handleReceivedData(data),
+        // Use 50ms timeout for most devices (same as generic serial tools)
+        window.electronAPI.onData(
+          this.portPath,
+          (data) => this.handleReceivedData(data),
+          { timeout: 50 },
         );
       } catch (error) {
         console.error("Failed to open serial port:", error);
@@ -162,7 +165,6 @@ export const useDeviceStore = defineStore("device", {
 
     // Send config command
     async sendConfigCommand(detail) {
-      console.log(detail);
       if (!this.portPath) return;
       const device = this.deviceTypes[this.selectedDeviceType];
       return this.sendManualCommand(() => device.configFunction(detail));
@@ -218,11 +220,19 @@ export const useDeviceStore = defineStore("device", {
     // Data reception handling + historical data save
     handleReceivedData(data) {
       console.log("Received data:", this.binaryToHex(data));
-
-      if (!this.currentResolveFn) return; // Ignore if no resolve function
+      console.log("currentResolveFn:", this.currentResolveFn);
+      if (!this.currentResolveFn) {
+        console.log("No resolve function, skipping data handling");
+        return;
+      } // Ignore if no resolve function
 
       const result = this.currentResolveFn(this.binaryToHex(data));
+      console.log("Resolve result:", result);
       if (result?.type === "read") {
+        if (this.isDiscovering) {
+          this.discoveredSlaveAddress = this.slaveAddress;
+          console.log(`Device found at address: ${this.slaveAddress}`);
+        }
         // Handle auto read result
         if (result.data.checks) {
           this.checks = this.checks.map((check) => {
@@ -233,26 +243,35 @@ export const useDeviceStore = defineStore("device", {
           });
           this.receivedData.push(...result.data.checks);
 
-          // Save to historical data buffer (only save when not in history mode)
-          if (!this.isHistoryMode) {
-            this.historyDataBuffer.push({
-              timestamp: Date.now(),
-              checks: result.data.checks.map((c) => ({
-                check: c.check,
-                value: c.value,
-                time: c.time,
-              })),
-            });
+          // Always save to historical data buffer when receiving data
+          const historyItem = {
+            timestamp: Date.now(),
+            checks: result.data.checks.map((c) => ({
+              check: c.check,
+              value: c.value,
+              time: c.time instanceof Date ? c.time.toISOString() : c.time,
+            })),
+          };
+          this.historyDataBuffer.push(historyItem);
+          console.log("History buffer length:", this.historyDataBuffer.length);
 
-            // Batch save: save every 10 records or 30 seconds
-            if (this.historyDataBuffer.length >= 10) {
-              this.flushHistoryData();
-            } else if (!this.historySaveTimer) {
-              this.historySaveTimer = setTimeout(() => {
-                this.flushHistoryData();
-              }, 30000);
-            }
-          }
+          // Save each record immediately
+          const device = this.deviceTypes[this.selectedDeviceType];
+          const deviceTypeName = device.name;
+
+          // Ensure data is plain JSON object (no Date instances)
+          const plainItem = {
+            timestamp: typeof historyItem.timestamp === 'number' ? historyItem.timestamp : Date.now(),
+            checks: historyItem.checks.map((c) => ({
+              check: c.check,
+              value: c.value,
+              time: typeof c.time === 'string' ? c.time : new Date().toISOString(),
+            })),
+          };
+          console.log("Saving history data immediately:", plainItem);
+          window.electronAPI.saveHistoryData(deviceTypeName, plainItem);
+        } else {
+          console.log("No checks data in result");
         }
         if (result.data.operates) {
           this.operates = this.operates.map((operates) => {
@@ -271,6 +290,8 @@ export const useDeviceStore = defineStore("device", {
       } else if (result?.type === "config") {
         // Handle config modification response
         this.configStatus = result.data;
+      } else {
+        console.log("Unknown result type or null:", result);
       }
 
       this.currentResolveFn = null; // Reset resolve function
@@ -301,7 +322,18 @@ export const useDeviceStore = defineStore("device", {
 
       // Batch save data
       this.historyDataBuffer.forEach((item) => {
-        window.electronAPI.saveHistoryData(deviceTypeName, item);
+        // Ensure data is plain JSON object (no Date instances)
+        const plainItem = {
+          timestamp:
+            typeof item.timestamp === "number" ? item.timestamp : Date.now(),
+          checks: item.checks.map((c) => ({
+            check: c.check,
+            value: c.value,
+            time:
+              typeof c.time === "string" ? c.time : new Date().toISOString(),
+          })),
+        };
+        window.electronAPI.saveHistoryData(deviceTypeName, plainItem);
       });
 
       this.historyDataBuffer = [];
@@ -337,7 +369,7 @@ export const useDeviceStore = defineStore("device", {
 
         this.historyData = data;
         this.selectedTimeRange = [startTime, endTime];
-        this.isHistoryMode = true;
+        // this.isHistoryMode = true;
 
         // Update chart data
         this.updateChecksFromHistory(data);
@@ -454,6 +486,7 @@ export const useDeviceStore = defineStore("device", {
             this.slaveAddress,
           );
           const command = Array.isArray(cmd) ? cmd : cmd.split(",");
+          this.currentResolveFn = resolveFn;
 
           // Send command with timeout (relies on preload sendData timeout)
           await window.electronAPI.sendData(
@@ -464,8 +497,8 @@ export const useDeviceStore = defineStore("device", {
           // If timeout, sendData throws error and enters catch
           // Simulate short wait for response (actually triggered by onData discoveredSlaveAddress)
           await new Promise((resolve) => setTimeout(resolve, 200));
-          if (this.discoveredSlaveAddress) {
-            return { success: true };
+          if (this.discoveredSlaveAddress !== null) {
+            return { success: true, address: this.discoveredSlaveAddress };
           }
         }
         return { success: false, error: "No valid slave address found" };

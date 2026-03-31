@@ -203,7 +203,7 @@ const discoverDevices = async () => {
     await deviceStore.discoverDevices();
     if (deviceStore.discoveredSlaveAddress) {
       ElMessage.success(
-        `Slave address found: ${deviceStore.discoveredSlaveAddress}`
+        `Slave address found: ${deviceStore.discoveredSlaveAddress}`,
       );
     } else {
       ElMessage.warning("No valid slave address found");
@@ -275,19 +275,19 @@ watch(
   () => deviceStore.slaveAddress,
   (newValue) => {
     slaveAddress.value = newValue;
-  }
+  },
 );
 watch(
   () => deviceStore.baudRate,
   (newValue) => {
     baudRate.value = newValue;
-  }
+  },
 );
 watch(
   () => deviceStore.selectedDeviceType,
   (newValue) => {
     selectedDeviceTypeIndex.value = newValue;
-  }
+  },
 );
 
 onMounted(() => {
