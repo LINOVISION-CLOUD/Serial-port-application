@@ -24,7 +24,7 @@ function setHex(value) {
   return value;
 }
 export default {
-  name: "Solar-CMP10A/POE-804G-Solar",
+  name: "Solar-CMP10A/20A/POE-804G-Solar",
   defaultSlaveAddress: 1,
   defaultBaudRate: 9600,
   defaultDataBits: 8,
@@ -95,10 +95,7 @@ export default {
         check: "03",
         value: null,
         show: true,
-        interval: [
-          { label: "Close", value: 0 },
-          { label: "Open", value: 1 },
-        ],
+        interval: [{ label: "Open/Close", value: 0 }],
       },
     ],
     [
@@ -6426,11 +6423,8 @@ export default {
       operateMap.find((item) => item.check == "03") &&
       !operateMap.some((item) => item.value == undefined)
     ) {
-      let comm =
-        "20050401" +
-        setHex(operateMap.find((item) => item.check == "03").value) +
-        "6464";
-      command = comm + customChecksum(comm);
+      let comm = "20030023";
+      command = comm;
     } else if (!operateMap.some((item) => item.value == undefined)) {
       let comm = "200227";
       // Use object to store these variables

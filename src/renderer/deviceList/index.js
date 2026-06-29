@@ -4,8 +4,10 @@ import iotS300ws7 from "./iot-s300ws7";
 import iotS300ws8 from "./iot-s300ws8";
 import iotS300nois from "./iot-s300nois";
 import solarCmp10a from "./solar-cmp10a";
+import p1240Bms from "./solar-s1240p80";
 export const deviceList = [
   solarCmp10a,
+  p1240Bms,
   iotS300ws7,
   iotS300ws8,
   iotS300nois,

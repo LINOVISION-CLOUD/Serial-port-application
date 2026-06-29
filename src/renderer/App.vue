@@ -146,7 +146,7 @@ const downloadStatus = ref(null);
 const hasUpdate = ref(false);
 const updateDialogVisible = ref(false);
 const updateInfo = ref(null);
-const currentVersion = ref("1.0.5");
+const currentVersion = ref("1.0.6");
 
 const checkForUpdates = async () => {
   checking.value = true;
