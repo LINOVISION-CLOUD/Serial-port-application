@@ -109,7 +109,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
         // Universal serial port tool approach:
         // Use fixed idle timeout regardless of data length
         // This is how SSCOM, Putty, AccessPort work
-        const customTimeout = options.timeout || 50; // Default 50ms, can be overridden
+        const customTimeout = options.timeout || 200; // Default 200ms, can be overridden
 
         // Start new timer
         const newTimer = setTimeout(() => {

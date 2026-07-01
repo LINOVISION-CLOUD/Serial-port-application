@@ -162,7 +162,7 @@ export default {
     while (addr.length < 2) {
       addr = "0" + addr;
     }
-    const command = appendCRC16ToHexString(addr + "0300000002");
+    const command = appendCRC16ToHexString(addr + "0400000020");
     return {
       cmd: command,
       timeout: 3000,

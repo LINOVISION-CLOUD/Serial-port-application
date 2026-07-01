@@ -58,11 +58,11 @@ export const useDeviceStore = defineStore("device", {
           stopBits: this.stopBits,
           parity: this.parity,
         });
-        // Use 50ms timeout for most devices (same as generic serial tools)
+        // Use 200ms idle timeout to accommodate large frames (e.g. WS8: 158 bytes @ 9600 baud ≈ 165ms)
         window.electronAPI.onData(
           this.portPath,
           (data) => this.handleReceivedData(data),
-          { timeout: 50 },
+          { timeout: 200 },
         );
       } catch (error) {
         console.error("Failed to open serial port:", error);
