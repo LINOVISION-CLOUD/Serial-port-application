@@ -6589,14 +6589,14 @@ export default {
         variableStore.o_32 +
         variableStore.o_33 +
         variableStore.o_34 +
-        "0000" +
-        variableStore.o_37 +
+        "00001E" +
         variableStore.o_38 +
         variableStore.o_39 +
         variableStore.o_3a +
         variableStore.o_3b;
 
       command = comm + customChecksum(comm);
+      console.log(command);
     }
     return {
       cmd: command,
